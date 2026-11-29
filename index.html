@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>緑が丘 帰宅ナビ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実用的、急いでる夜でも一瞬で読める
+   IDEA: 駅の発車標（LED案内板）
+   PICTURE: 「あと何分」の大きなカウントダウンと2本の経路カード
+   COLOUR and TYPE: 西神・山手線の緑、神姫バスの青、神鉄の赤 / Zen Kaku Gothic New
+   LAYOUT: 上に駅選択、中央に大きな残り時間、下に経路の比較 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3ee,#121516);--card:light-dark(#fff,#1c2022);--ink:light-dark(#151719,#eef0ee);--sub:light-dark(#5b6166,#a3aaae);
+--line:light-dark(#dcdcd4,#2c3235);--sub-g:#0f8a4b;--bus:#1f5fbf;--shin:#d2372c;--warn:light-dark(#9a3b00,#ffb27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(18px,4vw,40px) max(4vw,16px) 48px}
+h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:0 0 4px;font-weight:900}
+.lead{color:var(--sub);margin:0 0 18px;font-size:15px}
+.board{background:#0d1112;color:#f3f3ea;border-radius:16px;padding:20px clamp(16px,4vw,28px);margin-bottom:18px}
+.board .k{font-size:14px;color:#b9c2bf}
+.big{font-size:clamp(44px,13vw,84px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:#ffcf4a;margin:6px 0}
+.board .note{font-size:15px;color:#dfe5e2}
+.now{float:right;font-variant-numeric:tabular-nums;color:#b9c2bf;font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:700}
+button:focus-visible,select:focus-visible{outline:3px solid var(--sub-g);outline-offset:2px}
+.gps{background:var(--sub-g);color:#fff;border-color:var(--sub-g)}
+.msg{font-size:14px;color:var(--sub);flex-basis:100%}
+.routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.r{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;border-top:6px solid var(--c)}
+.r h2{font-size:18px;margin:0 0 2px}
+.r .meta{color:var(--sub);font-size:14px;margin-bottom:10px}
+.leave{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.leave small{font-size:15px;font-weight:700;color:var(--sub)}
+ol{list-style:none;margin:12px 0 0;padding:0}
+ol li{display:grid;grid-template-columns:4.2em 1fr;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:15px}
+ol li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fare{margin-top:10px;font-weight:700}
+.none{color:var(--warn);font-weight:700}
+.best{display:inline-block;font-size:13px;font-weight:700;background:#ffcf4a;color:#151719;border-radius:6px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.warn{color:var(--warn);font-size:14px;margin:14px 0 0}
+details{margin-top:22px;color:var(--sub);font-size:14px}
+.ride{width:100%;margin-top:12px;background:var(--c);color:#fff;border-color:var(--c)}
+.alarm{background:var(--card);border:2px solid #ffcf4a;border-radius:14px;padding:14px 16px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.alarm[hidden]{display:none}
+.alarm.ring{background:#ffcf4a;color:#151719;animation:pulse 1s infinite alternate}
+.alarm p{margin:0;font-weight:700}.alarm small{display:block;font-weight:500;color:inherit;opacity:.8}
+@keyframes pulse{to{transform:scale(1.02)}}
+@media(prefers-reduced-motion:reduce){.alarm.ring{animation:none}}
+.pay{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px;font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--card)}
+.seg button[aria-pressed=true]{background:var(--sub-g);color:#fff}
+dialog{border:0;border-radius:16px;padding:22px;background:var(--card);color:var(--ink);max-width:min(92vw,380px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 6px;font-size:20px}
+dialog .seg{display:flex}dialog .seg button{flex:1}
+summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>緑が丘 帰宅ナビ</h1>
+  <p class="lead">今いる駅から、緑が丘駅までの帰り方を出します（試作版・平日ダイヤ）</p>
+
+  <div class="ctl">
+    <button class="gps" id="gps" type="button">現在地から探す</button>
+    <select id="st" aria-label="今いる駅"></select>
+    <span class="msg" id="msg"></span>
+  </div>
+
+  <div class="board" aria-live="polite">
+    <span class="now" id="now"></span>
+    <div class="k" id="bk">いちばん遅く出られるのは</div>
+    <div class="big" id="big">--</div>
+    <div class="note" id="bn"></div>
+  </div>
+
+  <div class="alarm" id="alarm" hidden></div>
+  <div class="routes" id="routes"></div>
+  <p class="warn" id="warn"></p>
+
+  <div class="pay" id="payBox">
+    <span>支払い方法</span>
+    <div class="seg" role="group" aria-label="支払い方法">
+      <button type="button" data-pay="ic">ICカード</button>
+      <button type="button" data-pay="kippu">きっぷ・現金</button>
+    </div>
+  </div>
+
+  <dialog id="first">
+    <h2>はじめに</h2>
+    <p>ふだんの支払い方法を選んでください。あとから下のボタンで切り替えられます。</p>
+    <div class="seg">
+      <button type="button" data-pay="ic">ICカード</button>
+      <button type="button" data-pay="kippu">きっぷ・現金</button>
+    </div>
+  </dialog>
+
+  <details>
+    <summary>この試作版のしくみと注意</summary>
+    <p>バスは神姫バス81系統（西神中央駅前→緑が丘駅）、神鉄は湊川駅から粟生・小野・三木・志染行き（緑が丘に停まる便だけ）の平日の時刻で計算しています。地下鉄は待ち時間を4分として見込んでいます。乗り換えの徒歩は、西神中央で3分、湊川公園→神鉄湊川で5分です。</p>
+    <p>神姫バスの時刻は2026/11/14のダイヤ改正前のデータの可能性があります。神鉄の時刻は2025年3月時点のものです。地下鉄の終電も別に確認してください。運賃はICカードの大人料金の目安です。</p>
+  </details>
+</div>
+<script>
+{
+const ST=[
+ {n:"西神中央",lat:34.7194,lng:135.0175,o:0,f1:0,f2:380},
+ {n:"西神南",lat:34.6994,lng:135.0302,o:3,f1:210,f2:350},
+ {n:"学園都市",lat:34.6815,lng:135.0573,o:8,f1:240,f2:310},
+ {n:"妙法寺",lat:34.6751,lng:135.1101,o:16,f1:310,f2:280},
+ {n:"湊川公園",lat:34.6794,lng:135.1672,o:28,f1:380,f2:0},
+ {n:"三宮",lat:34.6941,lng:135.1927,o:35,f1:410,f2:210},
+ {n:"新神戸",lat:34.7055,lng:135.1958,o:37,f1:410,f2:240}];
+const BUS=["06:50-07:15","07:25-07:56","07:55-08:29","08:20-08:53","08:55-09:21","09:25-09:51","09:55-10:21","10:27-10:53","10:57-11:23","11:27-11:53","11:57-12:23","12:27-12:53","12:57-13:23","13:27-13:53","13:57-14:23","14:27-14:53","14:57-15:23","15:27-15:53","15:57-16:25","16:17-16:45","16:37-17:07","16:57-17:27","17:17-17:48","17:37-18:08","17:57-18:28","18:17-18:48","18:37-19:05","18:57-19:25","19:17-19:45","19:37-20:05","19:57-20:25","20:20-20:46","20:50-21:14","21:45-22:09","22:15-22:39"];
+const SHIN=["16:09 普通 小野","16:24 普通 小野","16:39 普通 小野","16:54 普通 粟生","17:09 普通 小野","17:24 普通 粟生","17:39 普通 小野","17:54 普通 粟生","18:09 普通 小野","18:24 普通 粟生","18:39 普通 小野","18:54 普通 粟生","19:10 普通 小野","19:25 普通 粟生","19:40 普通 小野","19:55 普通 粟生","20:10 普通 志染","20:25 普通 小野","20:40 普通 志染","21:01 普通 粟生","21:19 準急 志染","21:34 準急 小野","22:05 準急 粟生","22:34 準急 小野","23:05 準急 三木","23:35 準急 三木"];
+const WAIT=4,WALK_SC=3,WALK_MK=5;
+// 支払い方法ごとの運賃。調べた範囲では、この3社はICときっぷ・現金が同じ額
+const FARE={ic:{bus:380,shin:640,subway:1},kippu:{bus:380,shin:640,subway:1}};
+let pay=null;try{pay=localStorage.getItem("kn-pay")}catch(e){}
+const F=()=>FARE[pay||"ic"];
+let BUS_FARE=F().bus,SHIN_FARE=F().shin;
+const m=s=>{const[h,mi]=s.split(":").map(Number);return h*60+mi};
+const t=x=>{x=((Math.round(x)%1440)+1440)%1440;return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")};
+const bus=BUS.map(s=>{const[a,b]=s.split("-");return{d:m(a),a:m(b)}});
+const shin=SHIN.map(s=>{const[tm,ty,to]=s.split(" ");const d=m(tm);return{d,a:d+(ty==="準急"?33:38),ty,to}});
+const $=id=>document.getElementById(id);
+const sel=$("st");
+sel.innerHTML=ST.map((s,i)=>`<option value="${i}">${s.n}駅</option>`).join("");
+let cur=2;try{const v=localStorage.getItem("kn-st");if(v!==null&&ST[v])cur=+v}catch(e){}
+sel.value=cur;
+
+function plan(s,now){
+  const out=[];
+  // バス経由
+  if(s.o>=0){
+    const ride=s.o, ready=now+(s.n==="西神中央"?0:WAIT+ride)+WALK_SC;
+    const b=bus.find(x=>x.d>=ready);
+    const last=bus[bus.length-1];
+    out.push({key:"bus",name:"バス経由",c:"var(--bus)",via:"西神中央から神姫バス81系統",
+      fare:s.f1+BUS_FARE,leg:b,
+      leaveBy:b?b.d-WALK_SC-(s.n==="西神中央"?0:ride+WAIT):null,
+      lastLeave:last.d-WALK_SC-(s.n==="西神中央"?0:ride+WAIT),
+      steps:b?[
+        s.n==="西神中央"?null:[t(b.d-WALK_SC-ride),`${s.n}から地下鉄で西神中央へ（約${ride}分）`],
+        [t(b.d),"西神中央駅前から81系統 緑が丘駅行き"],
+        [t(b.a),"緑が丘駅 着"]].filter(Boolean):[]});
+  }
+  // 神鉄経由
+  const ride2=Math.abs(28-s.o), ready2=now+(s.n==="湊川公園"?0:WAIT+ride2)+WALK_MK;
+  const k=shin.find(x=>x.d>=ready2);
+  const lastK=shin[shin.length-1];
+  out.push({key:"shin",name:"神鉄経由",c:"var(--shin)",via:"湊川公園→神鉄湊川から粟生線",
+    fare:s.f2+SHIN_FARE,leg:k,
+    leaveBy:k?k.d-WALK_MK-(s.n==="湊川公園"?0:ride2+WAIT):null,
+    lastLeave:lastK.d-WALK_MK-(s.n==="湊川公園"?0:ride2+WAIT),
+    steps:k?[
+      s.n==="湊川公園"?null:[t(k.d-WALK_MK-ride2),`${s.n}から地下鉄で湊川公園へ（約${ride2}分）`],
+      [t(k.d),`神鉄湊川から${k.ty} ${k.to}行き`],
+      [t(k.a),"緑が丘駅 着（目安）"]].filter(Boolean):[]});
+  return out;
+}
+
+function render(){
+  const d=new Date(), now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  $("now").textContent="いま "+t(Math.floor(now));
+  const s=ST[sel.value], ps=plan(s,now);
+  const ok=ps.filter(p=>p.leg);
+  const best=ok.slice().sort((a,b)=>a.leg.a-b.leg.a||a.fare-b.fare)[0];
+  $("routes").innerHTML=ps.map(p=>`<section class="r" style="--c:${p.c}">
+    <h2>${p.name}${best&&best.key===p.key?'<span class="best">早く着く</span>':""}</h2>
+    <div class="meta">${p.via}</div>
+    ${p.leg?`<div class="leave">${t(p.leaveBy)}<small> までに${s.n}を出る</small></div>
+      <ol>${p.steps.map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join("")}</ol>
+      <div class="fare">運賃 約${p.fare.toLocaleString()}円（${pay==="kippu"?"きっぷ・現金":"IC"}）</div>
+      <button type="button" class="ride" data-ride="${p.key}">これで帰る（着く5分前に知らせる）</button>`
+      :`<p class="none">今日はもう間に合いません</p>`}
+    <div class="meta" style="margin:8px 0 0">最終：${t(p.lastLeave)}までに${s.n}を出る</div>
+  </section>`).join("");
+  const lim=Math.max(...ps.map(p=>p.lastLeave));
+  const left=lim-now;
+  if(left>0){
+    const h=Math.floor(left/60),mi=Math.floor(left%60);
+    $("bk").textContent=`${s.n}を最終で出るリミット ${t(lim)} まで`;
+    $("big").textContent=h?`あと${h}時間${mi}分`:`あと${mi}分`;
+    $("bn").textContent=best?`今出るなら ${best.name}（緑が丘 ${t(best.leg.a)}着・約${best.fare}円）`:"";
+  }else{
+    $("bk").textContent="今日は電車・バスでは帰れない時間です";
+    $("big").textContent="終了";
+    $("bn").textContent="タクシーか、どこかに泊まる方法を考えてください";
+  }
+  lastPlans=ps;
+  checkAlarm();
+  const wd=d.getDay();
+  $("warn").textContent=(wd===0||wd===6)?"今日は土日です。この試作版は平日ダイヤで計算しているので、時刻がずれることがあります。":"";
+}
+
+sel.addEventListener("change",()=>{try{localStorage.setItem("kn-st",sel.value)}catch(e){}render()});
+$("gps").addEventListener("click",()=>{
+  const msg=$("msg");
+  if(!navigator.geolocation){msg.textContent="この画面では現在地が使えません。駅を選んでください。";return}
+  msg.textContent="現在地を確認中…";
+  navigator.geolocation.getCurrentPosition(p=>{
+    const {latitude:la,longitude:ln}=p.coords;
+    const dist=s=>{const R=6371,dl=(s.lat-la)*Math.PI/180,dn=(s.lng-ln)*Math.PI/180,a=Math.sin(dl/2)**2+Math.cos(la*Math.PI/180)*Math.cos(s.lat*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
+    let bi=0;ST.forEach((s,i)=>{if(dist(s)<dist(ST[bi]))bi=i});
+    sel.value=bi;try{localStorage.setItem("kn-st",bi)}catch(e){}
+    msg.textContent=`いちばん近い駅：${ST[bi].n}（約${dist(ST[bi]).toFixed(1)}km）`;render();
+  },()=>{msg.textContent="この画面では現在地が使えませんでした。駅を選んでください。"},{timeout:8000});
+});
+// ---- 着く5分前のお知らせ（ページを開いている間だけ動く）----
+let lastPlans=[],alarm=null,actx=null;
+try{alarm=JSON.parse(localStorage.getItem("kn-alarm")||"null")}catch(e){}
+function saveAlarm(){try{alarm?localStorage.setItem("kn-alarm",JSON.stringify(alarm)):localStorage.removeItem("kn-alarm")}catch(e){}}
+function beep(){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    [0,0.35,0.7].forEach(s=>{const o=actx.createOscillator(),g=actx.createGain();
+      o.frequency.value=880;o.connect(g);g.connect(actx.destination);
+      g.gain.setValueAtTime(0.25,actx.currentTime+s);g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+s+0.3);
+      o.start(actx.currentTime+s);o.stop(actx.currentTime+s+0.3)});
+  }catch(e){}
+}
+function showAlarm(){
+  const box=$("alarm");
+  if(!alarm){box.hidden=true;box.innerHTML="";return}
+  box.hidden=false;
+  const ring=alarm.fired;
+  box.classList.toggle("ring",ring);
+  box.innerHTML=`<p>${ring?"まもなく緑が丘です！":"お知らせをセットしました"}<small>${alarm.label}／緑が丘 ${alarm.arr}着${ring?"":`・${alarm.at}に知らせます（この画面を開いたままにしてね）`}</small></p>
+    <button type="button" id="alarmOff">${ring?"止める":"取り消す"}</button>`;
+  $("alarmOff").onclick=()=>{alarm=null;saveAlarm();showAlarm()};
+}
+function checkAlarm(){
+  if(!alarm||alarm.fired)return;
+  if(Date.now()>=alarm.ts){
+    alarm.fired=true;saveAlarm();
+    beep();setTimeout(beep,1500);
+    try{navigator.vibrate&&navigator.vibrate([400,200,400,200,400])}catch(e){}
+    try{if(window.Notification&&Notification.permission==="granted")new Notification("まもなく緑が丘です",{body:`${alarm.arr}着予定`})}catch(e){}
+    showAlarm();
+  }else if(Date.now()>alarm.ts+3*3600e3){alarm=null;saveAlarm();showAlarm()}
+}
+$("routes").addEventListener("click",e=>{
+  const b=e.target.closest("[data-ride]");if(!b)return;
+  const p=lastPlans.find(x=>x.key===b.dataset.ride);if(!p||!p.leg)return;
+  const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  let mins=p.leg.a-5-now;if(mins<-120)mins+=1440;
+  const first=p.steps[p.steps.length-2];
+  alarm={ts:Date.now()+mins*60000,at:t(p.leg.a-5),arr:t(p.leg.a),label:`${first[0]} ${first[1]}`,fired:false};
+  saveAlarm();
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  try{if(window.Notification&&Notification.permission==="default")Notification.requestPermission().catch(()=>{})}catch(e){}
+  showAlarm();checkAlarm();
+});
+showAlarm();
+
+function setPay(v){
+  pay=v;try{localStorage.setItem("kn-pay",v)}catch(e){}
+  BUS_FARE=F().bus;SHIN_FARE=F().shin;
+  document.querySelectorAll("[data-pay]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pay===v)));
+  render();
+}
+document.querySelectorAll("[data-pay]").forEach(b=>b.addEventListener("click",()=>{
+  setPay(b.dataset.pay);const dl=$("first");if(dl.open)dl.close();
+}));
+const firstRun=!pay;
+if(firstRun){pay="ic";document.querySelectorAll("[data-pay]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pay==="ic")));render();try{$("first").showModal()}catch(e){}}
+else setPay(pay);
+setInterval(render,15000);
+}
+</script>
+</body>
+</html>
