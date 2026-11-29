@@ -53,6 +53,10 @@ details{margin-top:22px;color:var(--sub);font-size:14px}
 .alarm p{margin:0;font-weight:700}.alarm small{display:block;font-weight:500;color:inherit;opacity:.8}
 @keyframes pulse{to{transform:scale(1.02)}}
 @media(prefers-reduced-motion:reduce){.alarm.ring{animation:none}}
+.next{display:inline-block;margin-top:6px;font-weight:700;font-variant-numeric:tabular-nums;background:light-dark(#fff4cc,#3a3215);border-radius:8px;padding:2px 10px}
+.next.soon{background:var(--warn);color:#fff}
+.board.alert{background:#5a1410}.board.alert .big{color:#fff}
+.day{display:inline-block;font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 10px;margin-left:6px;vertical-align:3px;color:var(--sub)}
 .pay{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px;font-weight:700}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:var(--card)}
@@ -66,8 +70,8 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
 </head>
 <body>
 <div class="wrap">
-  <h1>緑が丘 帰宅ナビ</h1>
-  <p class="lead">今いる駅から、緑が丘駅までの帰り方を出します（試作版・平日ダイヤ）</p>
+  <h1>緑が丘 帰宅ナビ <span class="day" id="day"></span></h1>
+  <p class="lead">今いる駅から、緑が丘駅までの帰り方を出します（平日／土日祝ダイヤを自動で切り替え）</p>
 
   <div class="ctl">
     <button class="gps" id="gps" type="button">現在地から探す</button>
@@ -75,7 +79,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
     <span class="msg" id="msg"></span>
   </div>
 
-  <div class="board" aria-live="polite">
+  <div class="board" id="board" aria-live="polite">
     <span class="now" id="now"></span>
     <div class="k" id="bk">いちばん遅く出られるのは</div>
     <div class="big" id="big">--</div>
@@ -105,8 +109,9 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
 
   <details>
     <summary>この試作版のしくみと注意</summary>
-    <p>バスは神姫バス81系統（西神中央駅前→緑が丘駅）、神鉄は湊川駅から粟生・小野・三木・志染行き（緑が丘に停まる便だけ）の平日の時刻で計算しています。地下鉄は待ち時間を4分として見込んでいます。乗り換えの徒歩は、西神中央で3分、湊川公園→神鉄湊川で5分です。</p>
-    <p>神姫バスの時刻は2026/11/14のダイヤ改正前のデータの可能性があります。神鉄の時刻は2025年3月時点のものです。地下鉄の終電も別に確認してください。運賃はICカードの大人料金の目安です。</p>
+    <p>バスは神姫バス81系統（西神中央駅前→緑が丘駅）、神鉄は粟生線（新開地・湊川から粟生方面）の時刻で計算しています。土日・祝日（年末年始12/30〜1/3も含む）は自動で休日ダイヤに切り替わります。</p>
+    <p>地下鉄・阪急・阪神・山陽の待ち時間は4分として見込んでいます。乗り換えの徒歩は、西神中央で3分、湊川公園→神鉄湊川で5分、新開地で2分、三宮の地下鉄→阪急・阪神で5分、板宿の地下鉄→山陽で3分です。</p>
+    <p>神姫バスの時刻は2026/11/14のダイヤ改正前のデータの可能性があります。とくに土日祝のバス時刻は未確認の部分があります。神鉄の時刻は2025年3月改正のもので、休日ダイヤは行き先までは確認できていません（手前の駅止まりの便が混じっている可能性あり）。運賃は大人の目安です。</p>
   </details>
 </div>
 <script>
@@ -116,12 +121,22 @@ const ST=[
  {n:"西神南",lat:34.6994,lng:135.0302,o:3,f1:210,f2:350},
  {n:"学園都市",lat:34.6815,lng:135.0573,o:8,f1:240,f2:310},
  {n:"妙法寺",lat:34.6751,lng:135.1101,o:16,f1:310,f2:280},
+ {n:"板宿",lat:34.6638,lng:135.1310,o:19,f1:350,f2:210,k:{walk:3,ride:7,f:290,how:"山陽電車で新開地へ"}},
  {n:"湊川公園",lat:34.6794,lng:135.1672,o:28,f1:380,f2:0},
- {n:"三宮",lat:34.6941,lng:135.1927,o:35,f1:410,f2:210},
+ {n:"三宮",lat:34.6941,lng:135.1927,o:35,f1:410,f2:210,k:{walk:5,ride:6,f:160,how:"阪急・阪神で新開地へ"}},
  {n:"新神戸",lat:34.7055,lng:135.1958,o:37,f1:410,f2:240}];
-const BUS=["06:50-07:15","07:25-07:56","07:55-08:29","08:20-08:53","08:55-09:21","09:25-09:51","09:55-10:21","10:27-10:53","10:57-11:23","11:27-11:53","11:57-12:23","12:27-12:53","12:57-13:23","13:27-13:53","13:57-14:23","14:27-14:53","14:57-15:23","15:27-15:53","15:57-16:25","16:17-16:45","16:37-17:07","16:57-17:27","17:17-17:48","17:37-18:08","17:57-18:28","18:17-18:48","18:37-19:05","18:57-19:25","19:17-19:45","19:37-20:05","19:57-20:25","20:20-20:46","20:50-21:14","21:45-22:09","22:15-22:39"];
-const SHIN=["16:09 普通 小野","16:24 普通 小野","16:39 普通 小野","16:54 普通 粟生","17:09 普通 小野","17:24 普通 粟生","17:39 普通 小野","17:54 普通 粟生","18:09 普通 小野","18:24 普通 粟生","18:39 普通 小野","18:54 普通 粟生","19:10 普通 小野","19:25 普通 粟生","19:40 普通 小野","19:55 普通 粟生","20:10 普通 志染","20:25 普通 小野","20:40 普通 志染","21:01 普通 粟生","21:19 準急 志染","21:34 準急 小野","22:05 準急 粟生","22:34 準急 小野","23:05 準急 三木","23:35 準急 三木"];
-const WAIT=4,WALK_SC=3,WALK_MK=5;
+const BUS_WD=["06:50-07:15","07:25-07:56","07:55-08:29","08:20-08:53","08:55-09:21","09:25-09:51","09:55-10:21","10:27-10:53","10:57-11:23","11:27-11:53","11:57-12:23","12:27-12:53","12:57-13:23","13:27-13:53","13:57-14:23","14:27-14:53","14:57-15:23","15:27-15:53","15:57-16:25","16:17-16:45","16:37-17:07","16:57-17:27","17:17-17:48","17:37-18:08","17:57-18:28","18:17-18:48","18:37-19:05","18:57-19:25","19:17-19:45","19:37-20:05","19:57-20:25","20:20-20:46","20:50-21:14","21:45-22:09","22:15-22:39"];
+const BUS_WE=["07:57-08:24","08:27-08:54","08:57-09:23","09:27-09:53","09:57-10:23","10:27-10:53","10:57-11:23","11:27-11:53","11:57-12:23","12:27-12:53","12:57-13:23","13:27-13:53","13:57-14:23","14:27-14:53","14:57-15:23","15:27-15:53","15:57-16:24","16:27-16:54","16:57-17:24","17:27-17:54","17:57-18:25","18:27-18:55","18:57-19:23","19:27-19:53","19:57-20:21","20:27-20:51","20:57-21:21"];
+// 休日：新開地の発車時刻（2025/3改正・粟生線下り）
+const SHINK_WE=["16:08 普通","16:23 普通","16:38 普通","16:53 普通","17:08 普通","17:23 普通","17:38 普通","17:53 普通","18:08 普通","18:23 普通","18:38 普通","18:53 普通","19:09 普通","19:24 普通","19:39 普通","19:54 普通","20:09 普通","20:24 普通","20:39 普通","20:59 普通","21:17 準急","21:32 準急","21:46 普通","22:03 準急","22:31 準急","23:03 準急","23:34 準急"];
+// 平日：湊川の発車時刻
+const SHIN_WD=["16:09 普通 小野","16:24 普通 小野","16:39 普通 小野","16:54 普通 粟生","17:09 普通 小野","17:24 普通 粟生","17:39 普通 小野","17:54 普通 粟生","18:09 普通 小野","18:24 普通 粟生","18:39 普通 小野","18:54 普通 粟生","19:10 普通 小野","19:25 普通 粟生","19:40 普通 小野","19:55 普通 粟生","20:10 普通 志染","20:25 普通 小野","20:40 普通 志染","21:01 普通 粟生","21:19 準急 志染","21:34 準急 小野","22:05 準急 粟生","22:34 準急 小野","23:05 準急 三木","23:35 準急 三木"];
+const WAIT=4,WALK_SC=3,WALK_MK=5,WALK_SK=2;
+// 祝日（2026〜2027）と年末年始
+const HOL=new Set(["2026-01-01","2026-01-12","2026-02-11","2026-02-23","2026-03-20","2026-04-29","2026-05-03","2026-05-04","2026-05-05","2026-05-06","2026-07-20","2026-08-11","2026-09-21","2026-09-22","2026-09-23","2026-10-12","2026-11-03","2026-11-23","2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22","2027-04-29","2027-05-03","2027-05-04","2027-05-05","2027-07-19","2027-08-11","2027-09-20","2027-09-23","2027-10-11","2027-11-03","2027-11-23"]);
+function isHoliday(d){const md=(d.getMonth()+1)*100+d.getDate();if(md>=1230||md<=103)return true;
+  const k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  return d.getDay()===0||d.getDay()===6||HOL.has(k)}
 // 支払い方法ごとの運賃。調べた範囲では、この3社はICときっぷ・現金が同じ額
 const FARE={ic:{bus:380,shin:640,subway:1},kippu:{bus:380,shin:640,subway:1}};
 let pay=null;try{pay=localStorage.getItem("kn-pay")}catch(e){}
@@ -129,12 +144,15 @@ const F=()=>FARE[pay||"ic"];
 let BUS_FARE=F().bus,SHIN_FARE=F().shin;
 const m=s=>{const[h,mi]=s.split(":").map(Number);return h*60+mi};
 const t=x=>{x=((Math.round(x)%1440)+1440)%1440;return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")};
-const bus=BUS.map(s=>{const[a,b]=s.split("-");return{d:m(a),a:m(b)}});
-const shin=SHIN.map(s=>{const[tm,ty,to]=s.split(" ");const d=m(tm);return{d,a:d+(ty==="準急"?33:38),ty,to}});
+const mkBus=L=>L.map(s=>{const[a,b]=s.split("-");return{d:m(a),a:m(b)}});
+const DATA={
+  wd:{bus:mkBus(BUS_WD),shin:SHIN_WD.map(s=>{const[tm,ty,to]=s.split(" ");const d=m(tm);return{d,sk:d-1,a:d+(ty==="準急"?33:38),ty,to}})},
+  we:{bus:mkBus(BUS_WE),shin:SHINK_WE.map(s=>{const[tm,ty]=s.split(" ");const sk=m(tm),d=sk+1;return{d,sk,a:d+(ty==="準急"?33:38),ty,to:"粟生方面"}})}};
+let bus=DATA.wd.bus,shin=DATA.wd.shin,dayType="wd";
 const $=id=>document.getElementById(id);
 const sel=$("st");
 sel.innerHTML=ST.map((s,i)=>`<option value="${i}">${s.n}駅</option>`).join("");
-let cur=2;try{const v=localStorage.getItem("kn-st");if(v!==null&&ST[v])cur=+v}catch(e){}
+let cur=2;try{const v=localStorage.getItem("kn-stn");const i=ST.findIndex(x=>x.n===v);if(i>=0)cur=i}catch(e){}
 sel.value=cur;
 
 function plan(s,now){
@@ -165,11 +183,25 @@ function plan(s,now){
       s.n==="湊川公園"?null:[t(k.d-WALK_MK-ride2),`${s.n}から地下鉄で湊川公園へ（約${ride2}分）`],
       [t(k.d),`神鉄湊川から${k.ty} ${k.to}行き`],
       [t(k.a),"緑が丘駅 着（目安）"]].filter(Boolean):[]});
+  // 新開地経由（三宮・板宿から）
+  if(s.k){
+    const pre=s.k.walk+WAIT+s.k.ride+WALK_SK;
+    const j=shin.find(x=>x.sk>=now+pre);
+    const lastJ=shin[shin.length-1];
+    out.push({key:"sk",name:"新開地経由",c:"#7a3fb0",via:`${s.k.how}→神鉄新開地から粟生線`,
+      fare:s.k.f+SHIN_FARE,leg:j,
+      leaveBy:j?j.sk-pre:null,lastLeave:lastJ.sk-pre,
+      steps:j?[[t(j.sk-pre),`${s.n}を出て${s.k.how}（約${s.k.ride}分）`],
+        [t(j.sk),`神鉄新開地から${j.ty} ${j.to}行き`],
+        [t(j.a),"緑が丘駅 着（目安）"]]:[]});
+  }
   return out;
 }
 
 function render(){
   const d=new Date(), now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  dayType=isHoliday(d)?"we":"wd";bus=DATA[dayType].bus;shin=DATA[dayType].shin;
+  $("day").textContent=dayType==="we"?"土日祝ダイヤ":"平日ダイヤ";
   $("now").textContent="いま "+t(Math.floor(now));
   const s=ST[sel.value], ps=plan(s,now);
   const ok=ps.filter(p=>p.leg);
@@ -178,6 +210,7 @@ function render(){
     <h2>${p.name}${best&&best.key===p.key?'<span class="best">早く着く</span>':""}</h2>
     <div class="meta">${p.via}</div>
     ${p.leg?`<div class="leave">${t(p.leaveBy)}<small> までに${s.n}を出る</small></div>
+      <div class="next${p.leaveBy-now<=5?" soon":""}">${p.leaveBy-now<1?"今すぐ出発！":`出発まで あと${Math.floor(p.leaveBy-now)}分`}</div>
       <ol>${p.steps.map(x=>`<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join("")}</ol>
       <div class="fare">運賃 約${p.fare.toLocaleString()}円（${pay==="kippu"?"きっぷ・現金":"IC"}）</div>
       <button type="button" class="ride" data-ride="${p.key}">これで帰る（着く5分前に知らせる）</button>`
@@ -190,19 +223,20 @@ function render(){
     const h=Math.floor(left/60),mi=Math.floor(left%60);
     $("bk").textContent=`${s.n}を最終で出るリミット ${t(lim)} まで`;
     $("big").textContent=h?`あと${h}時間${mi}分`:`あと${mi}分`;
-    $("bn").textContent=best?`今出るなら ${best.name}（緑が丘 ${t(best.leg.a)}着・約${best.fare}円）`:"";
+    $("bn").textContent=(left<=30?"⚠ 終電・終バスまであとわずか！ ":"")+(best?`今出るなら ${best.name}（緑が丘 ${t(best.leg.a)}着・約${best.fare}円）`:"");
+    $("board").classList.toggle("alert",left<=30);
   }else{
+    $("board").classList.add("alert");
     $("bk").textContent="今日は電車・バスでは帰れない時間です";
     $("big").textContent="終了";
-    $("bn").textContent="タクシーか、どこかに泊まる方法を考えてください";
+    $("bn").textContent="タクシーを検討してください（西神中央から緑が丘まで約3〜4千円が目安）";
   }
   lastPlans=ps;
   checkAlarm();
-  const wd=d.getDay();
-  $("warn").textContent=(wd===0||wd===6)?"今日は土日です。この試作版は平日ダイヤで計算しているので、時刻がずれることがあります。":"";
+  $("warn").textContent=dayType==="we"?"土日祝ダイヤで計算しています。休日のバス・神鉄の時刻は未確認の部分があるので、念のため駅やバス停でも確かめてね。":"";
 }
 
-sel.addEventListener("change",()=>{try{localStorage.setItem("kn-st",sel.value)}catch(e){}render()});
+sel.addEventListener("change",()=>{try{localStorage.setItem("kn-stn",ST[sel.value].n)}catch(e){}render()});
 $("gps").addEventListener("click",()=>{
   const msg=$("msg");
   if(!navigator.geolocation){msg.textContent="この画面では現在地が使えません。駅を選んでください。";return}
@@ -211,7 +245,7 @@ $("gps").addEventListener("click",()=>{
     const {latitude:la,longitude:ln}=p.coords;
     const dist=s=>{const R=6371,dl=(s.lat-la)*Math.PI/180,dn=(s.lng-ln)*Math.PI/180,a=Math.sin(dl/2)**2+Math.cos(la*Math.PI/180)*Math.cos(s.lat*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
     let bi=0;ST.forEach((s,i)=>{if(dist(s)<dist(ST[bi]))bi=i});
-    sel.value=bi;try{localStorage.setItem("kn-st",bi)}catch(e){}
+    sel.value=bi;try{localStorage.setItem("kn-stn",ST[bi].n)}catch(e){}
     msg.textContent=`いちばん近い駅：${ST[bi].n}（約${dist(ST[bi]).toFixed(1)}km）`;render();
   },()=>{msg.textContent="この画面では現在地が使えませんでした。駅を選んでください。"},{timeout:8000});
 });
