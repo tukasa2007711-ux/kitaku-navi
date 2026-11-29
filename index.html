@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>緑が丘 帰宅ナビ</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="帰宅ナビ">
+<meta name="theme-color" content="#0d1112">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -57,6 +63,12 @@ details{margin-top:22px;color:var(--sub);font-size:14px}
 .next.soon{background:var(--warn);color:#fff}
 .board.alert{background:#5a1410}.board.alert .big{color:#fff}
 .day{display:inline-block;font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 10px;margin-left:6px;vertical-align:3px;color:var(--sub)}
+.fav{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 16px}
+.fav button{min-height:40px;border-radius:999px;font-size:15px}
+.fav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.links{margin-top:22px}.links h2{font-size:16px;margin:0 0 8px}
+.links div{display:flex;flex-wrap:wrap;gap:8px}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;text-decoration:none;border-left:6px solid var(--c)}
 .pay{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px;font-weight:700}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:var(--card)}
@@ -78,6 +90,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
     <select id="st" aria-label="今いる駅"></select>
     <span class="msg" id="msg"></span>
   </div>
+  <div class="fav" id="fav" aria-label="よく使う駅"></div>
 
   <div class="board" id="board" aria-live="polite">
     <span class="now" id="now"></span>
@@ -97,6 +110,15 @@ summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:
       <button type="button" data-pay="kippu">きっぷ・現金</button>
     </div>
   </div>
+
+  <section class="links">
+    <h2>遅れてない？（運行情報）</h2>
+    <div>
+      <a href="https://www.shintetsu.co.jp/" target="_blank" rel="noopener" style="--c:var(--shin)">神戸電鉄</a>
+      <a href="https://kotsu.city.kobe.lg.jp/" target="_blank" rel="noopener" style="--c:var(--sub-g)">神戸市営地下鉄</a>
+      <a href="https://www.shinkibus.co.jp/" target="_blank" rel="noopener" style="--c:var(--bus)">神姫バス</a>
+    </div>
+  </section>
 
   <dialog id="first">
     <h2>はじめに</h2>
@@ -236,7 +258,18 @@ function render(){
   $("warn").textContent=dayType==="we"?"土日祝ダイヤで計算しています。休日のバス・神鉄の時刻は未確認の部分があるので、念のため駅やバス停でも確かめてね。":"";
 }
 
-sel.addEventListener("change",()=>{try{localStorage.setItem("kn-stn",ST[sel.value].n)}catch(e){}render()});
+let use={};try{use=JSON.parse(localStorage.getItem("kn-use")||"{}")}catch(e){}
+const DEF=["学園都市","三宮","西神中央"];
+function pick(i,count){sel.value=i;try{localStorage.setItem("kn-stn",ST[i].n)}catch(e){}
+  if(count){use[ST[i].n]=(use[ST[i].n]||0)+1;try{localStorage.setItem("kn-use",JSON.stringify(use))}catch(e){}}
+  drawFav();render()}
+function drawFav(){
+  const names=ST.map(x=>x.n).sort((a,b)=>(use[b]||0)-(use[a]||0)||((DEF.indexOf(a)+1||99)-(DEF.indexOf(b)+1||99))).slice(0,3);
+  $("fav").innerHTML=names.map(n=>{const i=ST.findIndex(x=>x.n===n);return `<button type="button" data-st="${i}" aria-pressed="${String(+sel.value===i)}">${n}</button>`}).join("");
+}
+$("fav").addEventListener("click",e=>{const b=e.target.closest("[data-st]");if(b)pick(+b.dataset.st,true)});
+sel.addEventListener("change",()=>pick(+sel.value,true));
+drawFav();
 $("gps").addEventListener("click",()=>{
   const msg=$("msg");
   if(!navigator.geolocation){msg.textContent="この画面では現在地が使えません。駅を選んでください。";return}
@@ -245,8 +278,7 @@ $("gps").addEventListener("click",()=>{
     const {latitude:la,longitude:ln}=p.coords;
     const dist=s=>{const R=6371,dl=(s.lat-la)*Math.PI/180,dn=(s.lng-ln)*Math.PI/180,a=Math.sin(dl/2)**2+Math.cos(la*Math.PI/180)*Math.cos(s.lat*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
     let bi=0;ST.forEach((s,i)=>{if(dist(s)<dist(ST[bi]))bi=i});
-    sel.value=bi;try{localStorage.setItem("kn-stn",ST[bi].n)}catch(e){}
-    msg.textContent=`いちばん近い駅：${ST[bi].n}（約${dist(ST[bi]).toFixed(1)}km）`;render();
+    msg.textContent=`いちばん近い駅：${ST[bi].n}（約${dist(ST[bi]).toFixed(1)}km）`;pick(bi,true);
   },()=>{msg.textContent="この画面では現在地が使えませんでした。駅を選んでください。"},{timeout:8000});
 });
 // ---- 着く5分前のお知らせ（ページを開いている間だけ動く）----
